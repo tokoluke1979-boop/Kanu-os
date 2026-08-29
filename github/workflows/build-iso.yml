@@ -1,1 +1,48 @@
 
+name: Build Kanu-OS ISO
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    container:
+      image: archlinux:latest
+      options: --privileged
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Prepare Arch
+        run: |
+          pacman -Sy --noconfirm archlinux-keyring
+          pacman -Syu --noconfirm
+          pacman -S --noconfirm archiso git sudo dosfstools mtools
+
+          # Añadir repo CachyOS
+          cat >> /etc/pacman.conf <<'REPO'
+          [cachyos]
+          Include = /etc/pacman.d/cachyos-mirrorlist
+          REPO
+
+          # Instalar keyring y mirrorlist de CachyOS
+          pacman-key --init
+          pacman-key --populate archlinux
+          curl -o /etc/pacman.d/cachyos-mirrorlist https://raw.githubusercontent.com/CachyOS/CachyOS-PKGBUILDS/master/cachyos-mirrorlist/cachyos-mirrorlist
+          curl -o /tmp/keyring.pkg.tar.zst https://mirror.cachyos.org/repo/x86_64/cachyos/cachyos-keyring-20240331-1-any.pkg.tar.zst
+          pacman -U --noconfirm /tmp/keyring.pkg.tar.zst
+          pacman -Sy
+
+      - name: Build ISO
+        run: |
+          mkarchiso -v -w /tmp/kanu-work -o./out.
+
+      - name: Upload ISO
+        uses: actions/upload-artifact@v4
+        with:
+          name: kanu-os-iso
+          path: out/*.iso
